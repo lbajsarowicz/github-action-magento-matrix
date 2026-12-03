@@ -16,6 +16,12 @@ inputs:
       `all`, `lowest`, `highest` or a comma-separated list of minors such as `8.3,8.4`.
     required: false
     default: 'boundaries'
+  include-eol:
+    description: >-
+      Allow end-of-life releases in an explicit `versions` list, such as `2.4.6-p15,2.4.9`, for
+      extensions still installed on them. The facts then come from the list of all releases.
+    required: false
+    default: 'false'
   max-cells:
     description: 'Fail when the matrix would hold more cells than this.'
     required: false

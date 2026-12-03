@@ -2,6 +2,7 @@
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-p(\d+))?$/;
 const PHP = /^\d+\.\d+$/;
+const PRE_RELEASE = /^\d+\.\d+\.\d+-(?:alpha|beta|rc)\d+$/;
 
 function parseVersion(version) {
   const match = VERSION.exec(version);
@@ -51,6 +52,10 @@ function normalizeFacts(raw) {
   }
   const releases = [];
   for (const [key, entry] of Object.entries(data)) {
+    // The list of all releases also names pre-releases; they are no target for a check matrix.
+    if (PRE_RELEASE.test(key)) {
+      continue;
+    }
     const parsed = parseVersion(key);
     if (!parsed) {
       throw new Error(`Facts contain an unexpected release identifier: ${JSON.stringify(key)}`);
@@ -70,8 +75,11 @@ function normalizeFacts(raw) {
   return releases.sort((a, b) => compareParts(a.parts, b.parts));
 }
 
-function selectReleases(releases, versions) {
+function selectReleases(releases, versions, includeEol = false) {
   const mode = versions.trim();
+  if (includeEol && ['supported-all', 'latest', 'supported-latest'].includes(mode)) {
+    throw new Error('Input "include-eol" needs an explicit "versions" list such as 2.4.6-p15,2.4.9.');
+  }
   if (mode === 'supported-all') {
     return releases;
   }
@@ -95,7 +103,11 @@ function selectReleases(releases, versions) {
     }
     const found = releases.find((release) => release.version === version);
     if (!found) {
-      throw new Error(`Magento ${version} is not in the list of supported releases.`);
+      throw new Error(
+        includeEol
+          ? `Magento ${version} is not a known release.`
+          : `Magento ${version} is not in the list of supported releases. Set include-eol: true for an end-of-life release.`,
+      );
     }
     return found;
   });
@@ -128,8 +140,8 @@ function selectPhp(release, php) {
   return available.filter((version) => wanted.includes(version));
 }
 
-function buildMatrix(raw, { versions, php, maxCells }) {
-  const releases = selectReleases(normalizeFacts(raw), versions);
+function buildMatrix(raw, { versions, php, maxCells, includeEol = false }) {
+  const releases = selectReleases(normalizeFacts(raw), versions, includeEol);
   const include = [];
   const skipped = [];
   for (const release of releases) {

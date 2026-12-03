@@ -6,7 +6,8 @@ const { randomUUID } = require('node:crypto');
 const { buildMatrix } = require('./select');
 const { buildUserAgent } = require('./user-agent');
 
-const FACTS_URL = 'https://magento.watch/api/v1/magento-community/versions/supported';
+const SUPPORTED_URL = 'https://magento.watch/api/v1/magento-community/versions/supported';
+const ALL_URL = 'https://magento.watch/api/v1/magento-community/versions';
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const ATTEMPTS = 3;
 const TIMEOUT_MS = 10000;
@@ -34,11 +35,11 @@ function requestIdentity() {
   });
 }
 
-async function fetchFacts(userAgent) {
+async function fetchFacts(url, userAgent) {
   let lastError;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     try {
-      const response = await fetch(FACTS_URL, {
+      const response = await fetch(url, {
         headers: { accept: 'application/json', 'user-agent': userAgent },
         signal: AbortSignal.timeout(TIMEOUT_MS),
         redirect: 'error',
@@ -65,19 +66,20 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
-async function loadFacts(snapshot) {
+async function loadFacts(snapshot, includeEol) {
   if (snapshot) {
     const file = path.resolve(process.env.GITHUB_WORKSPACE || process.cwd(), snapshot);
     return { facts: readJson(file), source: 'snapshot' };
   }
+  const url = includeEol ? ALL_URL : SUPPORTED_URL;
   const identity = requestIdentity();
-  console.log(`Requesting ${FACTS_URL}`);
+  console.log(`Requesting ${url}`);
   console.log(`User-Agent: ${identity.userAgent}`);
   if (!identity.repositorySent) {
     console.log(`Repository name not sent: ${identity.reason}.`);
   }
   try {
-    return { facts: await fetchFacts(identity.userAgent), source: 'live' };
+    return { facts: await fetchFacts(url, identity.userAgent), source: 'live' };
   } catch (error) {
     console.log(`::warning::magento.watch could not be reached (${error.message}); using the facts bundled with this action.`);
     return { facts: readJson(path.join(__dirname, '..', 'snapshot.json')), source: 'bundled' };
@@ -112,11 +114,17 @@ async function main() {
   if (!Number.isInteger(maxCells) || maxCells < 1 || maxCells > 256) {
     throw new Error('Input "max-cells" must be a whole number between 1 and 256.');
   }
-  const { facts, source } = await loadFacts(input('snapshot', ''));
+  const includeEolSetting = input('include-eol', 'false').toLowerCase();
+  if (includeEolSetting !== 'true' && includeEolSetting !== 'false') {
+    throw new Error('Input "include-eol" must be true or false.');
+  }
+  const includeEol = includeEolSetting === 'true';
+  const { facts, source } = await loadFacts(input('snapshot', ''), includeEol);
   const { include, skipped } = buildMatrix(facts, {
     versions: input('versions', 'supported-latest'),
     php: input('php', 'boundaries'),
     maxCells,
+    includeEol,
   });
   const matrix = { include };
   for (const cell of include) {
