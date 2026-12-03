@@ -15,6 +15,14 @@ const facts = {
   },
 };
 
+const allReleases = {
+  data: {
+    ...facts.data,
+    '2.4.6-p15': { systemRequirements: { php: ['8.1', '8.2'] }, eolDate: '2026-08-11' },
+    '2.4.10-alpha1': { systemRequirements: { php: ['8.5'] } },
+  },
+};
+
 const cells = (options) =>
   buildMatrix(facts, { versions: 'supported-latest', php: 'boundaries', maxCells: 12, ...options }).include.map(
     (cell) => `${cell.magento}/${cell.php}`,
@@ -43,7 +51,31 @@ test('explicit PHP list filters every release', () => {
 });
 
 test('unknown release is an error', () => {
-  assert.throws(() => cells({ versions: '2.4.6' }), /not in the list of supported releases/);
+  assert.throws(() => cells({ versions: '2.4.6' }), /not in the list of supported releases.*include-eol/);
+});
+
+test('include-eol allows an end-of-life release in an explicit list', () => {
+  const result = buildMatrix(allReleases, { versions: '2.4.6-p15,2.4.9', php: 'boundaries', maxCells: 12, includeEol: true });
+  assert.deepEqual(result.include.map((c) => `${c.magento}/${c.php}`), ['2.4.6-p15/8.1', '2.4.6-p15/8.2', '2.4.9/8.5']);
+  assert.equal(result.include[0].eol, '2026-08-11');
+});
+
+test('include-eol needs an explicit list', () => {
+  for (const versions of ['supported-latest', 'supported-all', 'latest']) {
+    assert.throws(
+      () => buildMatrix(allReleases, { versions, php: 'all', maxCells: 12, includeEol: true }),
+      /needs an explicit "versions" list/,
+    );
+  }
+});
+
+test('pre-releases in the facts are skipped, not rejected', () => {
+  const result = buildMatrix(allReleases, { versions: 'latest', php: 'all', maxCells: 12 });
+  assert.deepEqual(result.include.map((c) => c.magento), ['2.4.9']);
+  assert.throws(
+    () => buildMatrix(allReleases, { versions: '2.4.10-alpha1', php: 'all', maxCells: 12, includeEol: true }),
+    /is not a Magento release/,
+  );
 });
 
 test('malformed release input is an error', () => {

@@ -39,6 +39,7 @@ jobs:
 |---|---|---|
 | `versions` | `supported-latest` | `supported-latest` (newest patch of every supported release line), `latest`, `supported-all`, or a list such as `2.4.8-p5,2.4.9` |
 | `php` | `boundaries` | `boundaries` (lowest and highest per release), `all`, `lowest`, `highest`, or a list such as `8.3,8.4` |
+| `include-eol` | `false` | Allow end-of-life releases in an explicit `versions` list, such as `2.4.6-p15,2.4.9` |
 | `max-cells` | `12` | The action fails when the matrix would be larger |
 | `snapshot` | empty | Path to a committed facts file; when set, magento.watch is not contacted |
 | `send-repository` | `true` | Add the repository name to the request's `User-Agent`; public repositories only |
@@ -54,7 +55,7 @@ jobs:
 
 ## Network and privacy
 
-The action makes one request: `GET https://magento.watch/api/v1/magento-community/versions/supported`.
+The action makes one request: `GET https://magento.watch/api/v1/magento-community/versions/supported`, or `GET https://magento.watch/api/v1/magento-community/versions` with `include-eol: true`.
 
 Its `User-Agent` names the action and version and, for public repositories, the repository:
 
